@@ -149,6 +149,15 @@ const AddPropertyModal = ({ isOpen, onClose, onPropertyAdded }) => {
   }, [isOpen, formData, brokerForm]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     return () => {
       imagePreviews.forEach((item) => {
         if (item.url) URL.revokeObjectURL(item.url);
@@ -395,7 +404,7 @@ const AddPropertyModal = ({ isOpen, onClose, onPropertyAdded }) => {
   return (
     <>
       <div className="fixed inset-0 bg-black/50 z-50 flex justify-center items-center p-4">
-        <div className="bg-white rounded-2xl w-full max-w-lg p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+        <div className="bg-white rounded-2xl w-full max-w-lg p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto overscroll-contain">
           <button
             type="button"
             onClick={onClose}

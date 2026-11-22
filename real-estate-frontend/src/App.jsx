@@ -66,6 +66,11 @@ function App() {
 
   const [brokenImageKeys, setBrokenImageKeys] = useState({});
 
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== "undefined" ? navigator.onLine : true,
+  );
+  const [networkError, setNetworkError] = useState(false);
+
   // 🌐 Language & Filter States
   const [language, setLanguage] = useState(
     localStorage.getItem("app_lang") || "mm",
@@ -175,15 +180,36 @@ function App() {
     setProperties(formattedProperties);
   };
 
+  // ✅ fetchPropertiesData ကို အရင်ကြေညာထားပါမည်
   const fetchPropertiesData = useCallback(async (forceRefresh = false) => {
     try {
       const res = await getProperties({ forceRefresh });
       const rawData = res.data || res;
       formatAndSetProperties(rawData);
+      setNetworkError(false);
     } catch (err) {
       console.error("Failed to load properties", err);
+      setNetworkError(true);
     }
   }, []);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      setNetworkError(false);
+      fetchPropertiesData(true);
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, [fetchPropertiesData]);
 
   const handleOpenAddProperty = useCallback(() => {
     setIsAddPropertyOpen(true);
@@ -207,9 +233,13 @@ function App() {
         const rawData = res.data || res;
         if (isMounted) {
           formatAndSetProperties(rawData);
+          setNetworkError(false);
         }
       } catch (err) {
         console.error("Failed to load properties", err);
+        if (isMounted) {
+          setNetworkError(true);
+        }
       }
     };
 
@@ -509,6 +539,27 @@ function App() {
             {t.marqueeText}
           </p>
         </div>
+
+        {(!isOnline || networkError) && (
+          <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3">
+            <span>
+              {!isOnline
+                ? language === "en"
+                  ? "⚠️ You are currently offline. Showing cached/available data."
+                  : "⚠️ အင်တာနက် လိုင်းပြတ်နေပါသည်။ ရရှိထားသော ဒေတာများကို ပြသထားပါသည်။"
+                : language === "en"
+                  ? "⚠️ Slow or unstable connection while syncing listings."
+                  : "⚠️ ဒေတာချိတ်ဆက်မှု နှေးနေပါသည်။ ထပ်မံကြိုးစားကြည့်ပါ။"}
+            </span>
+            <button
+              type="button"
+              onClick={() => fetchPropertiesData(true)}
+              className="px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition shrink-0 cursor-pointer"
+            >
+              {language === "en" ? "Retry" : "ပြန်စမ်းမည်"}
+            </button>
+          </div>
+        )}
 
         <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5 sm:space-y-6">
           <Suspense
