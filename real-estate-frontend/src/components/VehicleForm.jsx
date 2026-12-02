@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-const API_BASE = import.meta.env.VITE_API_URL || "";
+const RAW_API_BASE = import.meta.env.VITE_API_URL || "";
+const API_ORIGIN = RAW_API_BASE.replace(/\/+$/, "").replace(/\/api$/, "");
 const CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || "";
 const UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET || "";
 
@@ -120,7 +121,7 @@ export default function VehicleForm({
     const token = localStorage.getItem("token");
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
-    const res = await fetch(`${API_BASE}/api/upload`, {
+    const res = await fetch(`${API_ORIGIN}/api/upload`, {
       method: "POST",
       headers,
       body: fd,
@@ -201,7 +202,7 @@ export default function VehicleForm({
         images: images.map((img) => img.url),
       };
 
-      const res = await fetch(`${API_BASE}/api/vehicles`, {
+      const res = await fetch(`${API_ORIGIN}/api/vehicles`, {
         method: "POST",
         headers,
         body: JSON.stringify(payload),
