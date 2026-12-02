@@ -20,6 +20,8 @@ import { getProperties, deleteProperty } from "./api/propertyApi";
 import PropertyListTableModal from "./components/PropertyListTableModal";
 import AboutUsModal from "./components/AboutUsModal";
 import "./index.css";
+import VehiclesPage from "./pages/VehiclesPage";
+import VehicleForm from "./components/VehicleForm";
 
 // ✅ Route / Role အလိုက် လိုမှ load ဖြစ်မယ့် component များ
 const AgentsPage = lazy(() => import("./components/AgentsPage"));
@@ -531,13 +533,16 @@ function App() {
           onChangeLanguage={handleChangeLanguage}
         />
 
-        <div className="bg-emerald-600 text-white py-2 px-3 sm:px-4 shadow-inner flex items-center gap-2.5 overflow-hidden">
-          <span className="bg-emerald-700 text-[11px] sm:text-xs font-bold px-2 py-1 rounded uppercase tracking-wider shrink-0">
+        <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 overflow-hidden">
+          <span className="shrink-0 bg-emerald-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-md">
             {t.adBadge}
           </span>
-          <p className="text-xs sm:text-sm font-medium truncate">
-            {t.marqueeText}
-          </p>
+
+          <div className="flex-1 overflow-hidden">
+            <span className="animate-marquee-text text-xs sm:text-sm font-medium text-emerald-950">
+              {t.marqueeText}
+            </span>
+          </div>
         </div>
 
         {(!isOnline || networkError) && (
@@ -582,6 +587,10 @@ function App() {
                 isAuthenticated={isAuthenticated}
                 onOpenAuth={() => setIsAuthOpen(true)}
               />
+            ) : location.pathname === "/vehicles" ? (
+              <VehiclesPage />
+            ) : location.pathname === "/vehicles/new" ? (
+              <VehicleForm />
             ) : isAdmin ? (
               <AdminDashboard />
             ) : (

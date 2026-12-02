@@ -32,3 +32,23 @@ select {
   background: transparent !important;
   border: none !important;
 }
+
+@keyframes marqueeScroll {
+  0% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+.animate-marquee-text {
+  display: inline-block;
+  white-space: nowrap;
+  will-change: transform;
+  animation: marqueeScroll 32s linear infinite;
+}
+
+.animate-marquee-text:hover {
+  animation-play-state: paused;
+}

@@ -11,6 +11,15 @@ const parseStoredUser = () => {
   }
 };
 
+const getInitialLang = (language) => {
+  if (language) return language;
+  try {
+    return localStorage.getItem("app_lang") || "mm";
+  } catch {
+    return "mm";
+  }
+};
+
 const Navbar = ({
   user,
   isAuthenticated,
@@ -24,19 +33,18 @@ const Navbar = ({
   const navigate = useNavigate();
   const navRef = useRef(null);
 
-  const [lang, setLang] = useState(
-    language || localStorage.getItem("app_lang") || "mm",
+  const [selectedLang, setSelectedLang] = useState(() =>
+    getInitialLang(language),
   );
-
-  useEffect(() => {
-    if (language && language !== lang) {
-      setLang(language);
-    }
-  }, [language, lang]);
+  const lang = language || selectedLang;
 
   const handleToggleLang = (nextLang) => {
-    setLang(nextLang);
-    localStorage.setItem("app_lang", nextLang);
+    setSelectedLang(nextLang);
+    try {
+      localStorage.setItem("app_lang", nextLang);
+    } catch {
+      // ignore storage error
+    }
     if (typeof onChangeLanguage === "function") {
       onChangeLanguage(nextLang);
     }
@@ -150,6 +158,18 @@ const Navbar = ({
     if (openPost) params.set("openPost", "1");
     const qs = params.toString();
     navigate(qs ? `/wanted?${qs}` : "/wanted");
+  };
+
+  const handleVehicleNavigate = ({ status = "", isNew = false } = {}) => {
+    setOpenMenu(null);
+    if (isNew) {
+      navigate("/vehicles/new");
+      return;
+    }
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    const qs = params.toString();
+    navigate(qs ? `/vehicles?${qs}` : "/vehicles");
   };
 
   const navItems = [
@@ -284,6 +304,25 @@ const Navbar = ({
           label:
             lang === "en" ? "Post Wanted Listing" : "Wanted Listing တင်ရန်",
           onSelect: () => handleWantedNavigate({ openPost: true }),
+        },
+      ],
+    },
+    {
+      key: "vehicles",
+      label: lang === "en" ? "Vehicles" : "ကားဝယ်ရောင်း",
+      icon: "🚗",
+      children: [
+        {
+          label: lang === "en" ? "All Vehicles" : "ကားစာရင်းများ (အားလုံး)",
+          onSelect: () => handleVehicleNavigate(),
+        },
+        {
+          label: lang === "en" ? "Cars for Sale" : "ရောင်းရန် ကားများ",
+          onSelect: () => handleVehicleNavigate({ status: "Available" }),
+        },
+        {
+          label: lang === "en" ? "Post a Vehicle" : "ကားရောင်းရန် တင်ရန်",
+          onSelect: () => handleVehicleNavigate({ isNew: true }),
         },
       ],
     },

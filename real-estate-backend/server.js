@@ -7,6 +7,8 @@ const paymentRoutes = require("./routes/paymentRoutes");
 const topupRoutes = require("./routes/topupRoutes");
 const { connectDB, pool } = require("./config/db");
 const wantedRoutes = require("./routes/wanted");
+const vehicleRoutes = require("./routes/vehicles");
+const uploadRoutes = require("./routes/upload");
 
 const app = express();
 
@@ -30,7 +32,7 @@ app.use(
       return callback(null, true);
     },
     credentials: true,
-    methods: ["GET", "POST", "PUT", "DELETE"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     allowedHeaders: ["Content-Type", "Authorization"],
   }),
 );
@@ -156,6 +158,8 @@ app.put("/api/properties/:id/status", async (req, res) => {
 app.use("/api/auth", require("./routes/authRoutes"));
 app.use("/api/properties", require("./routes/propertyRoutes"));
 app.use("/api/wanted", wantedRoutes);
+app.use("/api/vehicles", vehicleRoutes);
+app.use("/api/upload", uploadRoutes);
 // Routes for Payments
 app.use("/api/payments", paymentRoutes);
 app.use("/api/topup", topupRoutes);
