@@ -251,73 +251,107 @@ const createVehicle = async (req, res) => {
   }
 };
 
-// PATCH /api/vehicles/:id
 const updateVehicle = async (req, res) => {
   try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ error: "Invalid vehicle id" });
+    const { id } = req.params;
+    const {
+      title,
+      brand,
+      model,
+      model_year,
+      vehicle_type,
+      condition_status,
+      transmission,
+      fuel_type,
+      mileage_km,
+      color,
+      license_region,
+      listing_type,
+      status,
+      price,
+      currency,
+      city,
+      township,
+      address,
+      contact_phone,
+      description,
+      images,
+    } = req.body;
+
+    const result = await pool.query(
+      `UPDATE vehicles
+       SET title = COALESCE($1, title),
+           brand = COALESCE($2, brand),
+           model = COALESCE($3, model),
+           model_year = COALESCE($4, model_year),
+           vehicle_type = COALESCE($5, vehicle_type),
+           condition_status = COALESCE($6, condition_status),
+           transmission = COALESCE($7, transmission),
+           fuel_type = COALESCE($8, fuel_type),
+           mileage_km = $9,
+           color = COALESCE($10, color),
+           license_region = COALESCE($11, license_region),
+           listing_type = COALESCE($12, listing_type),
+           status = COALESCE($13, status),
+           price = COALESCE($14, price),
+           currency = COALESCE($15, currency),
+           city = COALESCE($16, city),
+           township = COALESCE($17, township),
+           address = COALESCE($18, address),
+           contact_phone = COALESCE($19, contact_phone),
+           description = COALESCE($20, description),
+           updated_at = NOW()
+       WHERE id = $21
+       RETURNING *`,
+      [
+        title,
+        brand,
+        model,
+        model_year,
+        vehicle_type,
+        condition_status,
+        transmission,
+        fuel_type,
+        mileage_km ?? null,
+        color,
+        license_region,
+        listing_type,
+        status,
+        price,
+        currency,
+        city,
+        township,
+        address,
+        contact_phone,
+        description,
+        id,
+      ],
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "ကားစာရင်း မတွေ့ပါ" });
     }
 
-    const allowedFields = [
-      "title",
-      "description",
-      "brand",
-      "model",
-      "model_year",
-      "vehicle_type",
-      "condition_status",
-      "transmission",
-      "fuel_type",
-      "mileage_km",
-      "color",
-      "license_region",
-      "status",
-      "listing_type",
-      "price",
-      "currency",
-      "address",
-      "township",
-      "city",
-      "contact_phone",
-    ];
-
-    const sets = [];
-    const params = [];
-    let idx = 1;
-
-    for (const field of allowedFields) {
-      if (req.body[field] !== undefined) {
-        sets.push(`${field} = $${idx++}`);
-        params.push(req.body[field]);
+    if (Array.isArray(images)) {
+      await pool.query("DELETE FROM vehicle_images WHERE vehicle_id = $1", [
+        id,
+      ]);
+      for (let i = 0; i < images.length; i++) {
+        await pool.query(
+          `INSERT INTO vehicle_images (vehicle_id, image_url, is_primary, sort_order)
+           VALUES ($1, $2, $3, $4)`,
+          [id, images[i], i === 0, i],
+        );
       }
     }
 
-    if (sets.length === 0) {
-      return res
-        .status(400)
-        .json({ error: "No valid fields provided to update" });
-    }
-
-    sets.push(`updated_at = CURRENT_TIMESTAMP`);
-    params.push(id);
-
-    const query = `
-      UPDATE public.vehicles
-      SET ${sets.join(", ")}
-      WHERE id = $${idx}
-      RETURNING *
-    `;
-
-    const result = await pool.query(query, params);
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: "Vehicle not found" });
-    }
-
-    res.json({ vehicle: result.rows[0] });
+    return res.json({
+      message: "ကားစာရင်း ပြင်ဆင်ပြီးပါပြီ",
+      vehicle: result.rows[0],
+    });
   } catch (err) {
     console.error("updateVehicle error:", err);
-    res.status(500).json({ error: "Failed to update vehicle" });
+    return res.status(500).json({ error: "ကားစာရင်း ပြင်ဆင်၍ မရပါ" });
   }
 };
 
