@@ -354,7 +354,7 @@ const Navbar = ({
             className="text-sm sm:text-lg md:text-xl font-extrabold text-emerald-600 flex items-center gap-1.5 sm:gap-2 hover:text-emerald-700 transition whitespace-nowrap shrink-0"
           >
             <span>🏠</span>
-            <span>WIN WIN AUNG</span>
+            <span>WIN</span>
             <span className="text-xs md:text-sm font-semibold text-slate-600 hidden lg:inline">
               {t.tagline}
             </span>

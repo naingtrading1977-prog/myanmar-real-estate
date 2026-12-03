@@ -5,7 +5,7 @@ const Footer = ({ onOpenListings, onOpenAbout }) => {
         {/* 1. Company Info */}
         <div className="space-y-4">
           <h3 className="text-white text-xl font-bold flex items-center gap-2">
-            🏠 <span className="text-emerald-500">Win Win Aung</span>
+            🏠 <span className="text-emerald-500">Win</span>
           </h3>
           <p className="text-emerald-400 text-xs font-semibold uppercase tracking-wider">
             ( အိမ်ခြံမြေ အကျိုးဆောင် အထောက်ကူပြု Platform )
