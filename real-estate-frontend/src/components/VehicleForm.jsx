@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const RAW_API_BASE = import.meta.env.VITE_API_URL || "";
 const API_ORIGIN = RAW_API_BASE.replace(/\/+$/, "").replace(/\/api$/, "");
@@ -17,15 +17,35 @@ function toActualPrice(rawPrice, currency) {
   const num = Number(rawPrice);
   if (!Number.isFinite(num) || num <= 0) return 0;
   if (currency === "USD") return num;
-  // MMK အတွက် သိန်း (Lakhs) ဖြင့် ထည့်သွင်းထားသည်ကို ကျပ်တန်ဖိုးသို့ ပြောင်းခြင်း
   return Math.round(num * 100000);
 }
 
+function toDisplayPrice(actualPrice, currency) {
+  const num = Number(actualPrice || 0);
+  if (!num) return "";
+  if (currency === "USD") return String(num);
+  return String(Number((num / 100000).toFixed(2)));
+}
+
+function extractInitialImages(car) {
+  if (!Array.isArray(car?.images)) return [];
+  return car.images
+    .map((img) => {
+      const url = typeof img === "string" ? img : img?.image_url;
+      return url ? { url, preview: url } : null;
+    })
+    .filter(Boolean);
+}
+
 export default function VehicleForm({
+  initialData = null,
   onCreated,
+  onUpdated,
+  onCancel,
   isAuthenticated,
   onOpenAuth,
 }) {
+  const isEditing = Boolean(initialData?.id);
   const loggedIn = checkAuthStatus(isAuthenticated);
   const hasCloudinaryConfig = Boolean(CLOUD_NAME && UPLOAD_PRESET);
 
@@ -42,6 +62,7 @@ export default function VehicleForm({
     color: "",
     license_region: "YGN",
     listing_type: "Sale",
+    status: "Available",
     price: "",
     currency: "MMK",
     city: "Yangon",
@@ -57,7 +78,37 @@ export default function VehicleForm({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  // Login မဝင်ရသေးရင် Form မပြဘဲ Login prompt ပြရန်
+  useEffect(() => {
+    if (initialData) {
+      const curr = initialData.currency || "MMK";
+      setFormData({
+        title: initialData.title || "",
+        brand: initialData.brand || "",
+        model: initialData.model || "",
+        model_year: initialData.model_year || new Date().getFullYear(),
+        vehicle_type: initialData.vehicle_type || "Car",
+        condition_status: initialData.condition_status || "Used",
+        transmission: initialData.transmission || "Auto",
+        fuel_type: initialData.fuel_type || "Petrol",
+        mileage_km: initialData.mileage_km ?? "",
+        color: initialData.color || "",
+        license_region: initialData.license_region || "YGN",
+        listing_type: initialData.listing_type || "Sale",
+        status: initialData.status || "Available",
+        price: toDisplayPrice(initialData.price, curr),
+        currency: curr,
+        city: initialData.city || "Yangon",
+        township: initialData.township || "",
+        address: initialData.address || "",
+        contact_phone: initialData.contact_phone || "",
+        description: initialData.description || "",
+      });
+      setImages(extractInitialImages(initialData));
+      setError("");
+      setMessage("");
+    }
+  }, [initialData]);
+
   if (!loggedIn) {
     return (
       <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-sm space-y-4">
@@ -65,13 +116,10 @@ export default function VehicleForm({
           🔒
         </div>
         <h2 className="text-xl font-bold text-slate-900">
-          ကားအရောင်း Post တင်ရန် အကောင့်ဝင်ပါ
+          ကားစာရင်း တင်ရန် / ပြင်ရန် အကောင့်ဝင်ပါ
         </h2>
         <p className="text-sm text-slate-600 max-w-md mx-auto">
-          ကားစာရင်း အသစ်တင်ရန် Login ဝင်ထားရန် လိုအပ်ပါသည်။ Login
-          မဝင်ထားသေးလျှင်လည်း တင်ထားသော ကားစာရင်းများကို ကြည့်ရှုခြင်း၊
-          ဖုန်းဖြင့် ဆက်သွယ်ခြင်းနှင့် Comment ရေးသားခြင်းများ
-          ပြုလုပ်နိုင်ပါသည်။
+          ကားစာရင်း အသစ်တင်ရန် သို့မဟုတ် ပြင်ဆင်ရန် Login ဝင်ထားရန် လိုအပ်ပါသည်။
         </p>
         {typeof onOpenAuth === "function" && (
           <button
@@ -143,7 +191,15 @@ export default function VehicleForm({
 
   const uploadSingleFile = async (file) => {
     if (hasCloudinaryConfig) {
-      return uploadToCloudinary(file);
+      try {
+        return await uploadToCloudinary(file);
+      } catch (cloudErr) {
+        console.warn(
+          "Cloudinary upload failed, falling back to local:",
+          cloudErr,
+        );
+        return await uploadToLocal(file);
+      }
     }
     return uploadToLocal(file);
   };
@@ -202,31 +258,43 @@ export default function VehicleForm({
         images: images.map((img) => img.url),
       };
 
-      const res = await fetch(`${API_ORIGIN}/api/vehicles`, {
-        method: "POST",
+      const endpoint = isEditing
+        ? `${API_ORIGIN}/api/vehicles/${initialData.id}`
+        : `${API_ORIGIN}/api/vehicles`;
+      const method = isEditing ? "PUT" : "POST";
+
+      const res = await fetch(endpoint, {
+        method,
         headers,
         body: JSON.stringify(payload),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "ကားစာရင်း တင်၍ မရပါ");
+        throw new Error(
+          data.error ||
+            (isEditing ? "ကားစာရင်း ပြင်ဆင်၍ မရပါ" : "ကားစာရင်း တင်၍ မရပါ"),
+        );
       }
 
-      setMessage("ကားစာရင်းနှင့် ပုံများ အောင်မြင်စွာ တင်ပြီးပါပြီ။");
-      setImages([]);
-      setFormData((prev) => ({
-        ...prev,
-        title: "",
-        model: "",
-        mileage_km: "",
-        price: "",
-        township: "",
-        address: "",
-        description: "",
-      }));
-
-      if (onCreated) onCreated(data.vehicle);
+      if (isEditing) {
+        setMessage("ကားစာရင်း ပြင်ဆင်မှု အောင်မြင်ပါပြီ။");
+        if (onUpdated) onUpdated(data.vehicle);
+      } else {
+        setMessage("ကားစာရင်းနှင့် ပုံများ အောင်မြင်စွာ တင်ပြီးပါပြီ။");
+        setImages([]);
+        setFormData((prev) => ({
+          ...prev,
+          title: "",
+          model: "",
+          mileage_km: "",
+          price: "",
+          township: "",
+          address: "",
+          description: "",
+        }));
+        if (onCreated) onCreated(data.vehicle);
+      }
     } catch (err) {
       setError(err.message || "Submission failed");
     } finally {
@@ -241,9 +309,20 @@ export default function VehicleForm({
       onSubmit={handleSubmit}
       className="bg-white border border-gray-200 rounded-xl p-6 space-y-4 shadow-sm"
     >
-      <h2 className="text-xl font-bold text-gray-900">
-        ကားရောင်းရန် စာရင်းတင်ရန်
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xl font-bold text-gray-900">
+          {isEditing ? "ကားစာရင်း ပြင်ဆင်ရန်" : "ကားရောင်းရန် စာရင်းတင်ရန်"}
+        </h2>
+        {typeof onCancel === "function" && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="text-sm text-gray-600 hover:text-gray-900 border border-gray-300 px-3 py-1 rounded-lg cursor-pointer"
+          >
+            ပိတ်ရန်
+          </button>
+        )}
+      </div>
 
       {message && (
         <p className="text-sm text-emerald-700 bg-emerald-50 p-3 rounded-lg">
@@ -428,18 +507,36 @@ export default function VehicleForm({
           </div>
         </div>
 
-        <div>
-          <label className="block text-sm font-medium mb-1">
-            ဆက်သွယ်ရန် ဖုန်း
-          </label>
-          <input
-            type="text"
-            name="contact_phone"
-            value={formData.contact_phone}
-            onChange={handleChange}
-            placeholder="09xxxxxxxxx"
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
-          />
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-sm font-medium mb-1">
+              ဆက်သွယ်ရန် ဖုန်း
+            </label>
+            <input
+              type="text"
+              name="contact_phone"
+              value={formData.contact_phone}
+              onChange={handleChange}
+              placeholder="09xxxxxxxxx"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-1">
+              အခြေအနေ (Status)
+            </label>
+            <select
+              name="status"
+              value={formData.status}
+              onChange={handleChange}
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+            >
+              <option value="Available">Available</option>
+              <option value="Reserved">Reserved</option>
+              <option value="Sold">Sold</option>
+            </select>
+          </div>
         </div>
 
         <div>
@@ -503,13 +600,29 @@ export default function VehicleForm({
         />
       </div>
 
-      <button
-        type="submit"
-        disabled={submitting || uploadingImages}
-        className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-5 py-2.5 rounded-lg text-sm font-medium cursor-pointer"
-      >
-        {submitting ? "တင်နေပါသည်..." : "ကားစာရင်း တင်မည်"}
-      </button>
+      <div className="flex items-center gap-3">
+        <button
+          type="submit"
+          disabled={submitting || uploadingImages}
+          className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-5 py-2.5 rounded-lg text-sm font-medium cursor-pointer"
+        >
+          {submitting
+            ? "သိမ်းဆည်းနေပါသည်..."
+            : isEditing
+              ? "ပြင်ဆင်မှု သိမ်းမည်"
+              : "ကားစာရင်း တင်မည်"}
+        </button>
+
+        {typeof onCancel === "function" && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="bg-gray-100 hover:bg-gray-200 text-gray-800 px-4 py-2.5 rounded-lg text-sm font-medium cursor-pointer"
+          >
+            မလုပ်တော့ပါ
+          </button>
+        )}
+      </div>
     </form>
   );
 }

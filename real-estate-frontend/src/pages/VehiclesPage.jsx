@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import VehicleForm from "../components/VehicleForm.jsx";
 
 const RAW_API_BASE = import.meta.env.VITE_API_URL || "";
 const API_ORIGIN = RAW_API_BASE.replace(/\/+$/, "").replace(/\/api$/, "");
@@ -22,11 +23,40 @@ function getVehicleImageUrls(car) {
     .filter(Boolean);
 }
 
+function getCurrentUser() {
+  try {
+    const raw = localStorage.getItem("user");
+    if (!raw || raw === "null" || raw === "undefined") return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.user || parsed;
+  } catch {
+    return null;
+  }
+}
+
+function canManageVehicle(car, user) {
+  if (!car || !user) return false;
+  const role = String(user.role || "").toLowerCase();
+  if (role === "admin") return true;
+
+  const userId = user.id ?? user.userId;
+  const ownerId =
+    car.user_id ?? car.userId ?? car.owner_id ?? car.created_by ?? null;
+
+  if (userId != null && ownerId != null) {
+    return String(userId) === String(ownerId);
+  }
+  return false;
+}
+
 export default function VehiclesPage() {
   const [vehicles, setVehicles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [refreshTick, setRefreshTick] = useState(0);
+  const [deletingId, setDeletingId] = useState(null);
+
+  const currentUser = getCurrentUser();
 
   // Card image slider index per vehicle id
   const [cardImgIdx, setCardImgIdx] = useState({});
@@ -34,6 +64,9 @@ export default function VehiclesPage() {
   // Detail modal state
   const [selectedCar, setSelectedCar] = useState(null);
   const [activeImgIdx, setActiveImgIdx] = useState(0);
+
+  // Edit modal state
+  const [editingCar, setEditingCar] = useState(null);
 
   // Comment state (vehicleId -> [{ id, author, text, time }])
   const [commentsByCar, setCommentsByCar] = useState({});
@@ -144,6 +177,40 @@ export default function VehiclesPage() {
     setCommentText("");
   };
 
+  const handleDeleteCar = async (car) => {
+    if (!car?.id) return;
+    const ok = window.confirm(
+      `"${car.title}" ကားစာရင်းကို ဖျက်မှာ သေချာပါသလား?`,
+    );
+    if (!ok) return;
+
+    setDeletingId(car.id);
+    setError("");
+
+    try {
+      const token = localStorage.getItem("token");
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+
+      const res = await fetch(`${API_ORIGIN}/api/vehicles/${car.id}`, {
+        method: "DELETE",
+        headers,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "ကားစာရင်း ဖျက်၍ မရပါ");
+      }
+
+      if (selectedCar?.id === car.id) {
+        setSelectedCar(null);
+      }
+      setRefreshTick((t) => t + 1);
+    } catch (err) {
+      setError(err.message || "Delete failed");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const handlePrevImage = () => {
     if (detailImages.length <= 1) return;
     setActiveImgIdx((prev) =>
@@ -160,34 +227,33 @@ export default function VehiclesPage() {
 
   const carComments = selectedCar ? commentsByCar[selectedCar.id] || [] : [];
 
-  const handleAddComment = (e) => {
-    e.preventDefault();
-    if (!selectedCar || !commentText.trim()) return;
+  const handleAddComment = useCallback(
+    (e) => {
+      e.preventDefault();
+      if (!selectedCar || !commentText.trim()) return;
 
-    let defaultName = "Guest";
-    try {
-      const savedUser = JSON.parse(localStorage.getItem("user") || "{}");
-      if (savedUser?.name) defaultName = savedUser.name;
-    } catch {
-      // ignore storage parse error
-    }
+      const defaultName = currentUser?.name || "Guest";
+      const now = new Date();
+      const commentId = `${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`;
 
-    const newComment = {
-      id: Date.now(),
-      author: commentAuthor.trim() || defaultName,
-      text: commentText.trim(),
-      time: new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-    };
+      const newComment = {
+        id: commentId,
+        author: commentAuthor.trim() || defaultName,
+        text: commentText.trim(),
+        time: now.toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      };
 
-    setCommentsByCar((prev) => ({
-      ...prev,
-      [selectedCar.id]: [...(prev[selectedCar.id] || []), newComment],
-    }));
-    setCommentText("");
-  };
+      setCommentsByCar((prev) => ({
+        ...prev,
+        [selectedCar.id]: [...(prev[selectedCar.id] || []), newComment],
+      }));
+      setCommentText("");
+    },
+    [selectedCar, commentText, commentAuthor, currentUser],
+  );
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6">
@@ -297,6 +363,8 @@ export default function VehiclesPage() {
             imgs[0] ||
             "https://via.placeholder.com/600x400?text=No+Car+Image";
 
+          const allowManage = canManageVehicle(car, currentUser);
+
           return (
             <div
               key={car.id}
@@ -359,7 +427,7 @@ export default function VehiclesPage() {
                   </p>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-600">
+                <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between gap-2 text-xs text-gray-600">
                   <span>
                     {car.contact_phone
                       ? `📞 ${car.contact_phone}`
@@ -367,10 +435,26 @@ export default function VehiclesPage() {
                         ? `${Number(car.mileage_km).toLocaleString()} km`
                         : "Mileage -"}
                   </span>
-                  <span>
-                    {[car.township, car.city].filter(Boolean).join(", ") ||
-                      "Location -"}
-                  </span>
+
+                  <div className="flex items-center gap-2">
+                    <span>
+                      {[car.township, car.city].filter(Boolean).join(", ") ||
+                        "Location -"}
+                    </span>
+
+                    {allowManage && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingCar(car);
+                        }}
+                        className="bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1 rounded-md font-semibold cursor-pointer"
+                      >
+                        ပြင်ရန်
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -398,13 +482,44 @@ export default function VehiclesPage() {
                   {selectedCar.model_year}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedCar(null)}
-                className="text-gray-500 hover:text-gray-800 text-xl font-bold cursor-pointer"
-              >
-                ×
-              </button>
+
+              <div className="flex items-center gap-2">
+                {canManageVehicle(selectedCar, currentUser) && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCar(selectedCar);
+                        setSelectedCar(null);
+                      }}
+                      className="inline-flex items-center gap-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
+                    >
+                      <span>✏️</span>
+                      <span>ပြင်ရန်</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingId === selectedCar.id}
+                      onClick={() => handleDeleteCar(selectedCar)}
+                      className="inline-flex items-center gap-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
+                    >
+                      <span>🗑</span>
+                      <span>
+                        {deletingId === selectedCar.id
+                          ? "ဖျက်နေသည်..."
+                          : "ဖျက်ရန်"}
+                      </span>
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedCar(null)}
+                  className="text-gray-500 hover:text-gray-800 text-xl font-bold cursor-pointer px-1"
+                >
+                  ×
+                </button>
+              </div>
             </div>
 
             {detailImages.length > 0 && (
@@ -584,6 +699,28 @@ export default function VehiclesPage() {
                 </p>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Modal: ပို့စ်တင်သူ သို့မဟုတ် Admin အတွက် VehicleForm */}
+      {editingCar && (
+        <div
+          onClick={() => setEditingCar(null)}
+          className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-3xl w-full max-h-[92vh] overflow-y-auto"
+          >
+            <VehicleForm
+              initialData={editingCar}
+              onCancel={() => setEditingCar(null)}
+              onUpdated={() => {
+                setEditingCar(null);
+                setRefreshTick((t) => t + 1);
+              }}
+            />
           </div>
         </div>
       )}
