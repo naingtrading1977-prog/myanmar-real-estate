@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-const API_BASE = import.meta.env.VITE_API_URL || "";
+const RAW_API_BASE = import.meta.env.VITE_API_URL || "";
+const API_ORIGIN = RAW_API_BASE.replace(/\/+$/, "").replace(/\/api$/, "");
 
 function formatPrice(price, currency = "MMK") {
   const num = Number(price || 0);
@@ -62,7 +63,7 @@ export default function VehiclesPage() {
         });
 
         const res = await fetch(
-          `${API_BASE}/api/vehicles?${params.toString()}`,
+          `${API_ORIGIN}/api/vehicles?${params.toString()}`,
           {
             signal: controller.signal,
           },
