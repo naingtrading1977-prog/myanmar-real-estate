@@ -1,24 +1,46 @@
 const multer = require("multer");
-const cloudinary = require("cloudinary").v2;
-const { CloudinaryStorage } = require("multer-storage-cloudinary");
+const path = require("path");
+const fs = require("fs");
 
-// Cloudinary Configuration
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
+const uploadDir = path.join(__dirname, "..", "uploads", "vehicles");
+fs.mkdirSync(uploadDir, { recursive: true });
+
+const fileFilter = (_req, file, cb) => {
+  if (file.mimetype && file.mimetype.startsWith("image/")) {
+    cb(null, true);
+  } else {
+    cb(new Error("Only image files are allowed"), false);
+  }
+};
+
+const uploadMemory = multer({
+  storage: multer.memoryStorage(),
+  fileFilter,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB per file
 });
 
-// Cloudinary Storage Setup
-const storage = new CloudinaryStorage({
-  cloudinary: cloudinary,
-  params: {
-    folder: "myanmar-real-estate",
-    allowed_formats: ["jpg", "png", "jpeg", "webp", "pdf"],
-  },
-});
+const saveBufferToLocal = (req, file) => {
+  const rawExt = path.extname(file.originalname || "").toLowerCase();
+  const ext = rawExt || ".jpg";
+  const filename = `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+  const fullPath = path.join(uploadDir, filename);
 
-const upload = multer({ storage: storage });
+  fs.writeFileSync(fullPath, file.buffer);
 
-// 🔑 အရေးကြီးသည်: upload ကို export လုပ်ပေးရန် မမေ့ပါနှင့်
-module.exports = upload;
+  const relativeUrl = `/uploads/vehicles/${filename}`;
+  const fullUrl = `${req.protocol}://${req.get("host")}${relativeUrl}`;
+
+  return {
+    url: fullUrl,
+    path: relativeUrl,
+    filename,
+    storage: "local",
+  };
+};
+
+module.exports = {
+  upload: uploadMemory,
+  uploadMemory,
+  saveBufferToLocal,
+  uploadDir,
+};

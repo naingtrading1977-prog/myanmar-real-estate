@@ -3,6 +3,7 @@ const cors = require("cors");
 require("dotenv").config();
 const path = require("path");
 const fs = require("fs");
+
 const paymentRoutes = require("./routes/paymentRoutes");
 const topupRoutes = require("./routes/topupRoutes");
 const { connectDB, pool } = require("./config/db");
@@ -15,7 +16,7 @@ const app = express();
 const allowedOrigins = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
-  "https://www.myanmarrealestate.dev", // 👈 Live Domain ကို ထည့်ရန်
+  "https://www.myanmarrealestate.dev", // Live Domain
   "https://myanmarrealestate.dev",
 ];
 
@@ -52,12 +53,11 @@ app.use("/uploads", express.static(uploadDir));
 // Database connection ကို စတင်ချိတ်ဆက်ပါ
 connectDB();
 
-// 🪙 GET /api/admin/users (Coins စနစ်နှင့် ကိုက်ညီသော User စာရင်းထုတ်ရန်)
+// GET /api/admin/users
 app.get("/api/admin/users", async (req, res) => {
   try {
     const result = await pool.query(
       "SELECT id, name, email, phone, role, coins, payment_proof, is_approved, created_at FROM users ORDER BY id ASC",
-      // 👈 အပေါ်က query ထဲမှာ is_approved ကို ထည့်ပေးလိုက်ပါ
     );
     res.json({ success: true, data: result.rows });
   } catch (err) {
@@ -66,10 +66,10 @@ app.get("/api/admin/users", async (req, res) => {
   }
 });
 
-// 🪙 PUT /api/admin/users/:id/coins (Admin မှ User ၏ Coins များကို တိုးမြှင့်/လျှော့ချရန်)
+// PUT /api/admin/users/:id/coins
 app.put("/api/admin/users/:id/coins", async (req, res) => {
   const userId = req.params.id;
-  const { coins } = req.body; // ထည့်မည့် သို့မဟုတ် ဖြတ်မည့် ပမာဏ (+ သို့မဟုတ် -)
+  const { coins } = req.body;
   try {
     const query = `
       UPDATE users 
@@ -94,10 +94,10 @@ app.put("/api/admin/users/:id/coins", async (req, res) => {
   }
 });
 
-// 🛡️ PUT /api/admin/users/:id/role (Admin မှ User Role ပြောင်းရန်)
+// PUT /api/admin/users/:id/role
 app.put("/api/admin/users/:id/role", async (req, res) => {
   const userId = req.params.id;
-  const { role } = req.body; // 'user', 'agent', 'admin'
+  const { role } = req.body;
   try {
     const query = `UPDATE users SET role = $1 WHERE id = $2 RETURNING id, name, email, role;`;
     const result = await pool.query(query, [role, userId]);
@@ -117,7 +117,7 @@ app.put("/api/admin/users/:id/role", async (req, res) => {
   }
 });
 
-// 🗑️ DELETE /api/admin/users/:id (Admin မှ User ဖျက်ရန်)
+// DELETE /api/admin/users/:id
 app.delete("/api/admin/users/:id", async (req, res) => {
   const userId = req.params.id;
   try {
@@ -129,7 +129,7 @@ app.delete("/api/admin/users/:id", async (req, res) => {
   }
 });
 
-// 🏠 PUT /api/properties/:id/status (Property Status ပြောင်းရန် - Available, Sold, Rented, Hidden)
+// PUT /api/properties/:id/status
 app.put("/api/properties/:id/status", async (req, res) => {
   const propertyId = req.params.id;
   const { status } = req.body;

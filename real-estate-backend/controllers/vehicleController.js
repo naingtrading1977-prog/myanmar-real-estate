@@ -332,15 +332,20 @@ const updateVehicle = async (req, res) => {
       return res.status(404).json({ error: "ကားစာရင်း မတွေ့ပါ" });
     }
 
+    // updateVehicle ထဲက images update block
     if (Array.isArray(images)) {
-      await pool.query("DELETE FROM vehicle_images WHERE vehicle_id = $1", [
-        id,
-      ]);
+      await pool.query(
+        "DELETE FROM public.vehicle_images WHERE vehicle_id = $1",
+        [id],
+      );
       for (let i = 0; i < images.length; i++) {
+        const url =
+          typeof images[i] === "string" ? images[i] : images[i]?.image_url;
+        if (!url) continue;
         await pool.query(
-          `INSERT INTO vehicle_images (vehicle_id, image_url, is_primary, sort_order)
-           VALUES ($1, $2, $3, $4)`,
-          [id, images[i], i === 0, i],
+          `INSERT INTO public.vehicle_images (vehicle_id, image_url, is_primary)
+       VALUES ($1, $2, $3)`,
+          [id, url, i === 0],
         );
       }
     }
