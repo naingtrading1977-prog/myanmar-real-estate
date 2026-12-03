@@ -4,6 +4,14 @@ import VehicleForm from "../components/VehicleForm.jsx";
 const RAW_API_BASE = import.meta.env.VITE_API_URL || "";
 const API_ORIGIN = RAW_API_BASE.replace(/\/+$/, "").replace(/\/api$/, "");
 
+function normalizeUrl(url) {
+  if (!url || typeof url !== "string") return "";
+  if (url.startsWith("http://")) {
+    return url.replace(/^http:\/\//i, "https://");
+  }
+  return url;
+}
+
 function formatPrice(price, currency = "MMK") {
   const num = Number(price || 0);
   if (currency === "USD") {
@@ -19,7 +27,7 @@ function formatPrice(price, currency = "MMK") {
 function getVehicleImageUrls(car) {
   if (!Array.isArray(car?.images)) return [];
   return car.images
-    .map((img) => (typeof img === "string" ? img : img?.image_url))
+    .map((img) => normalizeUrl(typeof img === "string" ? img : img?.image_url))
     .filter(Boolean);
 }
 
@@ -357,11 +365,14 @@ export default function VehiclesPage() {
         {vehicles.map((car) => {
           const imgs = getVehicleImageUrls(car);
           const currentIdx = cardImgIdx[car.id] || 0;
+          const primaryImg = normalizeUrl(
+            car.images?.find((img) => img.is_primary)?.image_url,
+          );
           const displayImg =
             imgs[currentIdx] ||
-            car.images?.find((img) => img.is_primary)?.image_url ||
+            primaryImg ||
             imgs[0] ||
-            "https://via.placeholder.com/600x400?text=No+Car+Image";
+            "https://placehold.co/600x400?text=No+Car+Image";
 
           const allowManage = canManageVehicle(car, currentUser);
 
@@ -375,6 +386,8 @@ export default function VehiclesPage() {
                 <img
                   src={displayImg}
                   alt={car.title}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover"
                 />
                 <span className="absolute top-3 left-3 bg-gray-900/80 text-white text-xs px-2.5 py-1 rounded-full">
@@ -462,7 +475,7 @@ export default function VehiclesPage() {
         })}
       </div>
 
-      {/* Detail Modal: အပေါ်ပုံအကြီး + အောက် Thumbnail Slide + Contact Phone + Comment */}
+      {/* Detail Modal */}
       {selectedCar && (
         <div
           onClick={() => setSelectedCar(null)}
@@ -571,6 +584,7 @@ export default function VehiclesPage() {
                         <img
                           src={src}
                           alt={`Slide ${idx + 1}`}
+                          loading="lazy"
                           className="w-full h-full object-cover"
                         />
                       </button>
@@ -703,7 +717,7 @@ export default function VehiclesPage() {
         </div>
       )}
 
-      {/* Edit Modal: ပို့စ်တင်သူ သို့မဟုတ် Admin အတွက် VehicleForm */}
+      {/* Edit Modal */}
       {editingCar && (
         <div
           onClick={() => setEditingCar(null)}

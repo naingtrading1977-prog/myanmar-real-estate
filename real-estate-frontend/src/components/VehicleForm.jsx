@@ -37,6 +37,69 @@ function extractInitialImages(car) {
     .filter(Boolean);
 }
 
+async function compressImageFile(
+  file,
+  { maxWidth = 1280, maxHeight = 1280, quality = 0.78 } = {},
+) {
+  if (
+    typeof document === "undefined" ||
+    !file.type.startsWith("image/") ||
+    file.type === "image/gif"
+  ) {
+    return file;
+  }
+
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+
+      let { width, height } = img;
+      const scale = Math.min(maxWidth / width, maxHeight / height, 1);
+      width = Math.round(width * scale);
+      height = Math.round(height * scale);
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(file);
+        return;
+      }
+
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob || blob.size >= file.size) {
+            resolve(file);
+            return;
+          }
+          const baseName = file.name.replace(/\.[^.]+$/, "");
+          resolve(
+            new File([blob], `${baseName}.jpg`, {
+              type: "image/jpeg",
+              lastModified: Date.now(),
+            }),
+          );
+        },
+        "image/jpeg",
+        quality,
+      );
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+
+    img.src = objectUrl;
+  });
+}
+
 export default function VehicleForm({
   initialData = null,
   onCreated,
@@ -74,6 +137,7 @@ export default function VehicleForm({
 
   const [images, setImages] = useState([]);
   const [uploadingImages, setUploadingImages] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -139,7 +203,7 @@ export default function VehicleForm({
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const uploadToCloudinary = async (file) => {
+  const uploadToCloudinary = async (file, previewUrl) => {
     const fd = new FormData();
     fd.append("file", file);
     fd.append("upload_preset", UPLOAD_PRESET);
@@ -158,11 +222,11 @@ export default function VehicleForm({
 
     return {
       url: data.secure_url,
-      preview: URL.createObjectURL(file),
+      preview: previewUrl,
     };
   };
 
-  const uploadToLocal = async (file) => {
+  const uploadToLocal = async (file, previewUrl) => {
     const fd = new FormData();
     fd.append("image", file);
 
@@ -185,44 +249,64 @@ export default function VehicleForm({
 
     return {
       url,
-      preview: URL.createObjectURL(file),
+      preview: previewUrl,
     };
   };
 
   const uploadSingleFile = async (file) => {
+    const previewUrl = URL.createObjectURL(file);
+    const preparedFile = await compressImageFile(file);
+
     if (hasCloudinaryConfig) {
       try {
-        return await uploadToCloudinary(file);
+        return await uploadToCloudinary(preparedFile, previewUrl);
       } catch (cloudErr) {
         console.warn(
           "Cloudinary upload failed, falling back to local:",
           cloudErr,
         );
-        return await uploadToLocal(file);
+        return await uploadToLocal(preparedFile, previewUrl);
       }
     }
-    return uploadToLocal(file);
+    return uploadToLocal(preparedFile, previewUrl);
   };
 
   const handleFilesChange = async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
+    const validFiles = Array.from(e.target.files || []).filter(
+      (file) => file.type && file.type.startsWith("image/"),
+    );
+    if (validFiles.length === 0) return;
 
     setUploadingImages(true);
+    setUploadProgress(`ပုံ 0 / ${validFiles.length} တင်နေပါသည်...`);
     setError("");
 
     try {
       const uploadedList = [];
-      for (const file of files) {
-        if (!file.type.startsWith("image/")) continue;
-        const item = await uploadSingleFile(file);
-        uploadedList.push(item);
+      const concurrency = 3;
+      let completed = 0;
+
+      for (let i = 0; i < validFiles.length; i += concurrency) {
+        const batch = validFiles.slice(i, i + concurrency);
+        const batchResults = await Promise.all(
+          batch.map(async (file) => {
+            const item = await uploadSingleFile(file);
+            completed += 1;
+            setUploadProgress(
+              `ပုံ ${completed} / ${validFiles.length} တင်ပြီးပါပြီ...`,
+            );
+            return item;
+          }),
+        );
+        uploadedList.push(...batchResults);
       }
+
       setImages((prev) => [...prev, ...uploadedList]);
     } catch (err) {
       setError(err.message || "ပုံတင်ရာတွင် အမှားအယွင်း ရှိနေပါသည်");
     } finally {
       setUploadingImages(false);
+      setUploadProgress("");
       e.target.value = "";
     }
   };
@@ -555,7 +639,9 @@ export default function VehicleForm({
       </div>
 
       {uploadingImages && (
-        <p className="text-xs text-blue-600">ပုံများ upload လုပ်နေပါသည်...</p>
+        <p className="text-xs text-blue-600">
+          {uploadProgress || "ပုံများ upload လုပ်နေပါသည်..."}
+        </p>
       )}
 
       {images.length > 0 && (
