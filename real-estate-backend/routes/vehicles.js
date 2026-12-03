@@ -24,6 +24,7 @@ const {
 router.get("/", getVehicles);
 router.get("/:id", getVehicleById);
 router.post("/", authMiddleware, createVehicle);
+router.put("/:id", authMiddleware, updateVehicle);
 router.patch("/:id", authMiddleware, updateVehicle);
 router.delete("/:id", authMiddleware, deleteVehicle);
 
